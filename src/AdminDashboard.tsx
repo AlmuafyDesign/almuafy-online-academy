@@ -302,7 +302,7 @@ const moduleConfigs: Record<string, ManagerConfig> = {
     { key: 'instructions', label: 'নির্দেশনা', type: 'textarea' }, { key: 'due_at', label: 'জমা দেওয়ার শেষ সময়', type: 'datetime-local' },
     { key: 'status', label: 'অবস্থা', type: 'select', required: true, options: statusOptions(['draft', 'published', 'closed', 'archived']) },
   ] },
-  'হোমওয়ার্ক মূল্যায়ন': { table: 'homework_submissions', create: false, titleKeys: ['answer_text', 'id'], detailKeys: ['student_id', 'homework_id', 'status', 'marks', 'submitted_at'], fields: [
+  'হোমওয়ার্ক মূল্যায়ন': { table: 'homework_submissions', create: false, titleKeys: ['student_id', 'id'], detailKeys: ['homework_id', 'status', 'marks', 'submitted_at'], fields: [
     { key: 'status', label: 'মূল্যায়নের অবস্থা', type: 'select', required: true, options: statusOptions(['submitted', 'reviewed', 'completed', 'needs_revision']) },
     { key: 'marks', label: 'নম্বর (০–১০০)', type: 'number' }, { key: 'teacher_feedback', label: 'শিক্ষকের মতামত', type: 'textarea' },
   ] },
@@ -371,7 +371,7 @@ function ModuleManager({ active, profile, query }: { active: string; profile: Ac
       const orderColumn = ({ class_enrollments: 'enrolled_at', attendance: 'recorded_at', homework_submissions: 'submitted_at' } as Record<string, string>)[config.table] ?? 'created_at'
       const profileQuery = supabase.from(config.table).select('*')
       const scopedQuery = config.table === 'profiles' ? profileQuery.eq('role', 'student') : profileQuery
-      const { data, error: loadError } = await scopedQuery.order(orderColumn, { ascending: false }).limit(100)
+      const { data, error: loadError } = await scopedQuery.order(orderColumn, { ascending: false }).limit(config.table === 'homework_submissions' ? 1000 : 100)
       if (!live) return
       if (loadError) setError('তথ্য লোড হয়নি। ডেটাবেজ সংযোগ ও অনুমতি যাচাই করুন।')
       setRows(data ?? [])
@@ -443,12 +443,36 @@ function ModuleManager({ active, profile, query }: { active: string; profile: Ac
     const label = config.titleKeys.map(key => row[key] ? displayValue(key, row[key]) : '').find(Boolean) || row.id
     if (!window.confirm(`“${label}” স্থায়ীভাবে মুছে ফেলবে? এর সঙ্গে শিক্ষার্থীদের সব জমা, নম্বর ও শিক্ষকের মতামতও মুছে যাবে। এই কাজ ফিরিয়ে আনা যাবে না।`)) return
     setSaving(true); setError(''); setMessage('')
+    const { data: submissions, error: submissionsError } = await supabase.from('homework_submissions').select('attachments').eq('homework_id', row.id)
+    if (submissionsError) { setSaving(false); setError(`জমা ও ফাইলের তালিকা পড়া যায়নি: ${submissionsError.message}`); return }
+    const paths = (submissions ?? []).flatMap(item => Array.isArray(item.attachments) ? item.attachments.map((file: any) => file.path).filter(Boolean) : [])
+    if (paths.length) {
+      const { error: filesError } = await supabase.storage.from('homework-submissions').remove(paths)
+      if (filesError) { setSaving(false); setError(`জমা ফাইলগুলো মুছতে পারিনি: ${filesError.message}`); return }
+    }
     const { error: deleteError } = await supabase.from('homework').delete().eq('id', row.id)
     setSaving(false)
     if (deleteError) { setError(`হোমওয়ার্ক মুছে ফেলা যায়নি: ${deleteError.message}`); return }
     void supabase.from('activity_logs').insert({ actor_id: profile.id, action: 'হোমওয়ার্ক মুছে ফেলা', entity_type: 'homework', entity_id: row.id, details: { title: label, submissions_deleted: true } })
     setMessage('হোমওয়ার্ক এবং এর জমা ও মূল্যায়ন মুছে ফেলা হয়েছে।')
     if (editing?.id === row.id) closeForm()
+    setReload(value => value + 1)
+  }
+  async function deleteSubmission(row: Record<string, any>) {
+    if (!supabase || config.table !== 'homework_submissions') return
+    const student = displayValue('student_id', row.student_id)
+    if (!window.confirm(`${student} শিক্ষার্থীর এই হোমওয়ার্ক জমা, লেখা, লিংক, ফাইল, নম্বর ও মতামত স্থায়ীভাবে মুছে ফেলবে? এই কাজ ফিরিয়ে আনা যাবে না।`)) return
+    setSaving(true); setError(''); setMessage('')
+    const paths = Array.isArray(row.attachments) ? row.attachments.map((file: any) => file.path).filter(Boolean) : []
+    if (paths.length) {
+      const { error: filesError } = await supabase.storage.from('homework-submissions').remove(paths)
+      if (filesError) { setSaving(false); setError(`জমা ফাইলগুলো মুছতে পারিনি: ${filesError.message}`); return }
+    }
+    const { error: deleteError } = await supabase.from('homework_submissions').delete().eq('id', row.id)
+    setSaving(false)
+    if (deleteError) { setError(`হোমওয়ার্ক জমা মুছে ফেলা যায়নি: ${deleteError.message}`); return }
+    void supabase.from('activity_logs').insert({ actor_id: profile.id, action: 'হোমওয়ার্ক জমা মুছে ফেলা', entity_type: 'homework_submissions', entity_id: row.id, details: { student, homework_id: row.homework_id, files_deleted: paths.length } })
+    setMessage('হোমওয়ার্ক জমা, সব ফাইল ও মূল্যায়ন মুছে ফেলা হয়েছে।')
     setReload(value => value + 1)
   }
   async function save(event: React.FormEvent<HTMLFormElement>) {
@@ -500,6 +524,44 @@ function ModuleManager({ active, profile, query }: { active: string; profile: Ac
     {error && <div className="premium-alert" role="status">{error}</div>}{message && <div className="advanced-feedback" role="status">{message}</div>}
     <article className="premium-panel manager-panel"><div className="manager-toolbar"><div className="module-summary"><span className="panel-symbol teal"><Icon name={navGroups.flatMap(group => group.items).find(item => item.label === active)?.icon ?? 'grid'} size={18}/></span><div><b>{active} পরিচালনা</b><small>{loading ? 'তথ্য পড়া হচ্ছে…' : `${bnNumber(visibleRows.length)}টি রেকর্ড`}</small></div></div>{config.create !== false && <button className="premium-add manager-add" onClick={() => begin()}><Icon name="plus" size={16}/> নতুন যোগ করুন</button>}</div>
       {formOpen && <form className="manager-form" onSubmit={save}><div className="manager-form-head"><h3>{editing ? 'রেকর্ড পরিবর্তন' : 'নতুন রেকর্ড'}</h3><button type="button" onClick={closeForm}>বন্ধ করুন</button></div><div className="manager-fields">{config.fields.map(field => <label className={`advanced-field ${field.type === 'checkbox' ? 'manager-checkbox' : ''}`} key={field.key}><span>{field.label}</span>{field.type === 'textarea' ? <textarea required={field.required} value={String(form[field.key] ?? '')} onChange={event => setValue(field.key, event.target.value)} rows={3}/> : field.type === 'select' ? <select required={field.required} value={String(form[field.key] ?? '')} onChange={event => setValue(field.key, event.target.value)}><option value="">নির্বাচন করুন</option>{labelFor(field).map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select> : field.type === 'checkbox' ? <input type="checkbox" checked={Boolean(form[field.key])} onChange={event => setValue(field.key, event.target.checked)}/> : <input type={field.type ?? 'text'} required={field.required} min={field.type === 'number' ? 1 : undefined} max={field.key === 'duration_minutes' ? 600 : undefined} value={String(form[field.key] ?? '')} onChange={event => setValue(field.key, event.target.value)} />}{field.hint && <small>{field.hint}</small>}</label>)}</div><div className="manager-form-actions"><button type="button" className="manager-cancel" onClick={closeForm}>বাতিল</button><button className="premium-add" type="submit" disabled={saving}>{saving ? 'সংরক্ষণ হচ্ছে…' : 'সংরক্ষণ করুন'}</button></div></form>}
-      {loading ? <Empty label="তথ্য লোড হচ্ছে…"/> : visibleRows.length ? <div className="manager-list">{visibleRows.map(row => <div className="manager-row" key={row.id}><div><b>{config.titleKeys.map(key => row[key] ? displayValue(key, row[key]) : '').find(Boolean) || row.id}</b><small>{config.detailKeys.map(key => { const value = row[key]; if (value == null || value === '') return null; return `${managerTitles[key] ?? key}: ${key.endsWith('_at') || key === 'lesson_date' ? inputDate(value, key === 'lesson_date') : displayValue(key, value)}` }).filter(Boolean).join(' · ')}</small></div><div className="manager-row-actions">{config.editable !== false && <button onClick={() => begin(row)}>পরিবর্তন</button>}{config.retireStatus && row.status !== config.retireStatus && !(config.table === 'class_sessions' && row.status === 'completed') && <button className="manager-retire" disabled={saving} onClick={() => void retire(row)}>{config.retireLabel ?? 'আর্কাইভ'}</button>}{config.table === 'homework' && <button className="manager-delete" disabled={saving} onClick={() => void deleteHomework(row)}>মুছুন</button>}</div></div>)}</div> : <Empty label={query ? 'এই অনুসন্ধানে কোনো রেকর্ড নেই।' : `এখনো ${active} রেকর্ড নেই।`} />}</article>
+      {loading ? <Empty label="তথ্য লোড হচ্ছে…"/> : visibleRows.length ? <div className="manager-list">{visibleRows.map(row => <div className="manager-row" key={row.id}><div><b>{config.titleKeys.map(key => row[key] ? displayValue(key, row[key]) : '').find(Boolean) || row.id}</b><small>{config.detailKeys.map(key => { const value = row[key]; if (value == null || value === '') return null; return `${managerTitles[key] ?? key}: ${key.endsWith('_at') || key === 'lesson_date' ? inputDate(value, key === 'lesson_date') : displayValue(key, value)}` }).filter(Boolean).join(' · ')}</small>{config.table === 'homework_submissions' && <SubmissionDetails row={row} />}</div><div className="manager-row-actions">{config.editable !== false && <button onClick={() => begin(row)}>পরিবর্তন</button>}{config.retireStatus && row.status !== config.retireStatus && !(config.table === 'class_sessions' && row.status === 'completed') && <button className="manager-retire" disabled={saving} onClick={() => void retire(row)}>{config.retireLabel ?? 'আর্কাইভ'}</button>}{config.table === 'homework' && <button className="manager-delete" disabled={saving} onClick={() => void deleteHomework(row)}>মুছুন</button>}{config.table === 'homework_submissions' && <button className="manager-delete" disabled={saving} onClick={() => void deleteSubmission(row)}>জমা মুছুন</button>}</div></div>)}</div> : <Empty label={query ? 'এই অনুসন্ধানে কোনো রেকর্ড নেই।' : `এখনো ${active} রেকর্ড নেই।`} />}</article>
   </section>
+}
+
+function SubmissionDetails({ row }: { row: Record<string, any> }) {
+  const links: string[] = Array.isArray(row.answer_links) ? row.answer_links : row.answer_url ? [row.answer_url] : []
+  const attachments = Array.isArray(row.attachments) ? row.attachments.filter((file: any) => file?.path) : []
+  return <div className="submission-evidence">
+    {row.answer_text?.trim() && <p className="submission-answer-text">{row.answer_text}</p>}
+    {!!links.length && <div className="submission-evidence-group"><b>শিক্ষার্থীর দেওয়া লিংক</b>{links.map((link, index) => {
+      try { const url = new URL(link); if (!['https:', 'http:'].includes(url.protocol)) return null }
+      catch { return null }
+      return <a key={link + index} href={link} target="_blank" rel="noreferrer">{link} ↗</a>
+    })}</div>}
+    {!!attachments.length && <div className="submission-evidence-group"><b>ছবি ও ডকুমেন্ট</b>{attachments.map((file: any, index: number) => <SubmissionAttachment key={file.path + index} file={file}/>)}</div>}
+    {!row.answer_text?.trim() && !links.length && !attachments.length && <span className="submission-no-answer">এই জমায় উত্তর-তথ্য পাওয়া যায়নি।</span>}
+  </div>
+}
+
+function SubmissionAttachment({ file }: { file: { path: string; name?: string; type?: string; size?: number } }) {
+  const [url, setUrl] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const imageFile = Boolean(file.type?.startsWith('image/'))
+  async function openFile() {
+    if (!supabase || busy) return
+    setBusy(true); setError('')
+    const { data, error: signedError } = await supabase.storage.from('homework-submissions').createSignedUrl(file.path, 300)
+    setBusy(false)
+    if (signedError || !data?.signedUrl) { setError('ফাইল খোলা যায়নি।'); return }
+    setUrl(data.signedUrl)
+    if (!imageFile) {
+      const target = window.open('about:blank', '_blank')
+      if (target) { target.opener = null; target.location.href = data.signedUrl }
+    }
+  }
+  return <div className="submission-file">
+    {imageFile && url ? <a className="submission-image-preview" href={url} target="_blank" rel="noreferrer"><img src={url} alt={file.name || 'শিক্ষার্থীর জমা দেওয়া ছবি'}/><span>{file.name}</span></a> : <button type="button" className="submission-file-open" onClick={() => void openFile()} disabled={busy}>{busy ? 'ফাইল প্রস্তুত হচ্ছে…' : imageFile ? `ছবি দেখুন: ${file.name || 'ছবি'}` : `ফাইল খুলুন: ${file.name || 'ডকুমেন্ট'}`}{file.size ? ` · ${(file.size / 1024 / 1024).toFixed(1)} MB` : ''}</button>}
+    {url && !imageFile && <a href={url} target="_blank" rel="noreferrer">আবার খুলুন ↗</a>}{error && <small>{error}</small>}
+  </div>
 }

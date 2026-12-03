@@ -237,3 +237,37 @@
 @media (prefers-reduced-motion: reduce) {
   .real-public-complete *, .real-public-complete *::before, .real-public-complete *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; }
 }
+
+.student-homework .homework-instructions { padding: 12px 14px; border-left: 3px solid #22a2a0; border-radius: 8px; background: #f2f8f7; color: #456b77; white-space: pre-wrap; }
+.student-homework form { gap: 14px; }
+.student-homework form fieldset { display: grid; gap: 14px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.student-homework form fieldset:disabled { opacity: .64; }
+.homework-closed-message { margin: 0; padding: 10px 12px; border: 1px solid #ead9b1; border-radius: 9px; background: #fff9e9; color: #8b6b2f; font-size: 12px; }
+.student-homework form label { gap: 8px; }
+.student-homework form textarea { min-height: 130px; line-height: 1.75; }
+.student-submission-status { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 12px 14px; border: 1px solid #d4e9de; border-radius: 10px; background: #f1faf5; color: #287551; font-size: 12px; }
+.student-submission-status p { flex-basis: 100%; margin: 0; white-space: pre-wrap; }
+.homework-link-editor,.homework-evidence { display: grid; gap: 8px; color: #456b77; font-size: 12px; }
+.homework-link-editor>b,.homework-evidence>b { font-size: 12px; }
+.homework-link-input { display: flex; align-items: center; gap: 7px; }
+.homework-link-input input { flex: 1; min-width: 0; }
+.homework-link-input button,.homework-selected-file button { border: 1px solid #e5d4d4; border-radius: 8px; background: #fff7f6; color: #a34343; padding: 6px 10px; cursor: pointer; }
+.homework-secondary-button { justify-self: start; border: 1px solid #cde4e4; border-radius: 8px; background: #f5fbfa; color: #087983; padding: 8px 11px; font: inherit; cursor: pointer; }
+.homework-file-picker { padding: 14px; border: 1px dashed #a9cecf; border-radius: 10px; background: #f7fbfb; }
+.homework-file-picker small { color: #77919a; font-weight: 400; }
+.homework-file-picker input[type=file] { border: 0; background: transparent; padding: 4px 0; }
+.homework-selected-file { display: flex; justify-content: space-between; align-items: center; gap: 8px; overflow-wrap: anywhere; padding: 7px 9px; border: 1px solid #e1ecee; border-radius: 8px; background: #fff; }
+.homework-file-link { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.homework-file-link button,.submission-file-open { border: 1px solid #cfe3e5; border-radius: 8px; background: #f6fbfb; color: #087983; padding: 7px 10px; font: inherit; font-size: 12px; cursor: pointer; overflow-wrap: anywhere; }
+.homework-file-link img { display: block; max-width: min(100%, 360px); max-height: 260px; object-fit: contain; border-radius: 8px; border: 1px solid #dae8e9; background: #fff; }
+.submission-evidence { display: grid; gap: 9px; margin-top: 12px; min-width: 0; }
+.submission-answer-text { margin: 0; padding: 11px 13px; border-radius: 9px; background: #f4f8f8; color: #355c68; font-size: 12px; line-height: 1.75; white-space: pre-wrap; overflow-wrap: anywhere; }
+.submission-evidence-group { display: grid; gap: 7px; }
+.submission-evidence-group>b { color: #597984; font-size: 11px; }
+.submission-evidence-group>a { color: #087983; font-size: 11px; overflow-wrap: anywhere; }
+.submission-file { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.submission-file>button { text-align: left; }
+.submission-file>small { color: #a34343; }
+.submission-image-preview { display: grid; justify-items: start; gap: 4px; color: #087983; font-size: 11px; }
+.submission-image-preview img { max-width: min(100%, 360px); max-height: 280px; object-fit: contain; border: 1px solid #d9e8ea; border-radius: 9px; background: #fff; }
+.submission-no-answer { color: #8197a0; font-size: 11px; }
