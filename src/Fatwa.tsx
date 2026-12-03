@@ -60,8 +60,7 @@ export function FatwaAnswers({ limit = 12, audience = 'public' }: { limit?: numb
     async function load() {
       if (!supabase) { setLoading(false); setError(true); return }
       const answerQuery = supabase.from('fatwa_public_answers').select('id,answer_text,published_at').order('published_at', { ascending: false })
-      if (audience === 'students') answerQuery.in('audience', ['public', 'students'])
-      else answerQuery.eq('audience', 'public')
+      answerQuery.eq('audience', audience)
       const { data, error: loadError } = await answerQuery.limit(limit)
       if (!live) return
       setAnswers(data ?? []); setError(Boolean(loadError)); setLoading(false)
