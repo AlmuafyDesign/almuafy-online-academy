@@ -20,6 +20,7 @@ function App() {
   const [publicLoadFailed, setPublicLoadFailed] = useState(false)
   const [installEvent, setInstallEvent] = useState<any>(null)
   const [publicMenuOpen, setPublicMenuOpen] = useState(false)
+  const [expandedClasses, setExpandedClasses] = useState<Record<string, boolean>>({})
 
   useEffect(() => {
     const key = `almuafy-scroll:${window.location.pathname}`
@@ -130,6 +131,11 @@ function App() {
   const visibleLibrary = publicLibrary.filter(item => !en || item.title_en?.trim())
   const visibleNotices = notices.filter(item => !en || item.title_en?.trim())
   const footerText = (en ? publicInfo?.footer_text_en : publicInfo?.footer_text)?.trim()
+  const formatCourseDescription = (value: string) => value
+    .replace(/\s+(?=(?:[0-9০-৯]+)[.)।]\s*)/g, '\n')
+    .split('\n')
+    .map(part => part.trim())
+    .filter(Boolean)
   const closePublicMenu = () => setPublicMenuOpen(false)
   return <main className="real-public real-public-complete">
     <header className="real-public-nav">
@@ -162,7 +168,22 @@ function App() {
     </section>
     {(error || publicLoadFailed) && <div className="real-error real-error-public">{error || text('পাবলিক তথ্য লোডে সমস্যা হয়েছে।', 'Some public information could not be loaded.')}</div>}
     <section className="real-public-section" id="about"><div className="real-section-heading"><span>{text('আমাদের পরিচিতি', 'About the academy')}</span><h2>{text('জ্ঞান ও সুন্দর চরিত্র গঠনে একসাথে', 'Learning for knowledge and character')}</h2></div><article className="real-info-card"><p>{about}</p></article></section>
-    <section className="real-public-section" id="classes"><div className="real-section-heading"><span>{text('একাডেমির ক্লাস', 'Academy classes')}</span><h2>{text('প্রকাশিত কোর্স ও ক্লাস', 'Published courses and classes')}</h2></div><div className="real-cards">{visibleClasses.length ? visibleClasses.map(item => <article key={item.id}><b>{en ? item.name_en : item.name}</b><span>{en ? item.subject_en : item.subject}{(en ? item.level_en : item.level) ? ` · ${en ? item.level_en : item.level}` : ''}</span>{(en ? item.description_en : item.description) && <p>{en ? item.description_en : item.description}</p>}</article>) : <div className="real-empty">{text(publicClasses.length ? 'ক্লাসের ইংরেজি তথ্য প্রস্তুত করা হচ্ছে।' : 'এখনো কোনো ক্লাস প্রকাশ করা হয়নি।', publicClasses.length ? 'English class details are being prepared.' : 'No classes have been published yet.')}</div>}</div></section>
+    <section className="real-public-section" id="classes"><div className="real-section-heading"><span>{text('একাডেমির ক্লাস', 'Academy classes')}</span><h2>{text('প্রকাশিত কোর্স ও ক্লাস', 'Published courses and classes')}</h2><p>{text('প্রতিটি কোর্সের বিষয়বস্তু ও শেখার ধাপ গুছিয়ে দেখুন।', 'Explore the subjects and learning details for each course.')}</p></div><div className="real-cards real-course-grid">{visibleClasses.length ? visibleClasses.map(item => {
+      const name = en ? item.name_en : item.name
+      const description = (en ? item.description_en : item.description)?.trim() ?? ''
+      const parts = formatCourseDescription(description)
+      const expanded = Boolean(expandedClasses[item.id])
+      const longDescription = description.length > 280 || parts.length > 3
+      return <article className={`real-course-card${expanded ? ' is-expanded' : ''}`} key={item.id}>
+        <div className="real-course-card-top"><span className="real-course-icon" aria-hidden="true">✦</span><span className="real-course-label">{text('কোর্স পরিচিতি', 'Course overview')}</span></div>
+        <b className="real-course-title">{name}</b>
+        <div className="real-course-meta">{(en ? item.subject_en : item.subject) && <span>{en ? item.subject_en : item.subject}</span>}{(en ? item.level_en : item.level) && <span>{en ? item.level_en : item.level}</span>}</div>
+        {description && <div className={`real-course-description${expanded ? ' is-expanded' : ''}`}>
+          {parts.length > 1 ? parts.map((part, index) => <p key={`${index}-${part}`}>{part}</p>) : <p>{description}</p>}
+        </div>}
+        {longDescription && <button className="real-course-toggle" type="button" aria-expanded={expanded} onClick={() => setExpandedClasses(current => ({ ...current, [item.id]: !current[item.id] }))}>{expanded ? text('সংক্ষিপ্ত করুন', 'Show less') : text('সম্পূর্ণ বিবরণ পড়ুন', 'Read full course details')}<span aria-hidden="true">{expanded ? '↑' : '↓'}</span></button>}
+      </article>
+    }) : <div className="real-empty">{text(publicClasses.length ? 'ক্লাসের ইংরেজি তথ্য প্রস্তুত করা হচ্ছে।' : 'এখনো কোনো ক্লাস প্রকাশ করা হয়নি।', publicClasses.length ? 'English class details are being prepared.' : 'No classes have been published yet.')}</div>}</div></section>
     <section className="real-public-section real-tint" id="approach"><div className="real-section-heading"><span>{text('শেখার পদ্ধতি', 'Learning approach')}</span><h2>{text('মনোযোগী ও ধারাবাহিক পাঠদান', 'Clear and consistent teaching')}</h2></div><article className="real-info-card"><p>{methodology}</p></article></section>
     <section className="real-public-section" id="facilities"><div className="real-section-heading"><span>{text('শিক্ষার্থী সেবা', 'Student support')}</span><h2>{text('শেখার জন্য প্রয়োজনীয় সবকিছু', 'Tools for a complete learning journey')}</h2></div><div className="real-cards">{features.map((feature: string) => <article key={feature}><b>{feature}</b></article>)}</div></section>
     <section className="real-public-section real-tint"><div className="real-section-heading"><span>{text('পাঠ্য বিষয়', 'Subjects')}</span><h2>{text('যেসব বিষয়ে শেখানো হয়', 'What you can learn')}</h2></div><div className="real-subject-list">{subjects.map((subject: string) => <span key={subject}>{subject}</span>)}</div></section>
