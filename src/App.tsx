@@ -144,7 +144,7 @@ function App() {
         <a className="real-public-brand" href="#top" onClick={closePublicMenu}><img src={`${import.meta.env.BASE_URL}images/my-own-logo.png`} alt="Almuafy Academy logo"/><span><b>{academyName}</b><small>{text('ইলম, আমল ও আখলাক', 'Knowledge, Practice & Character')}</small></span></a>
         <div className={`real-nav-content ${publicMenuOpen ? 'is-open' : ''}`} id="public-navigation">
           <nav className="real-public-links" aria-label={text('প্রধান মেনু', 'Main navigation')}>
-            <a href="#about" onClick={closePublicMenu}>{text('একাডেমি', 'Academy')}</a><a href="#classes" onClick={closePublicMenu}>{text('ক্লাস', 'Classes')}</a><a href="#facilities" onClick={closePublicMenu}>{text('সুবিধা', 'Facilities')}</a><a href="#library" onClick={closePublicMenu}>{text('লাইব্রেরি', 'Library')}</a><a href="#notices" onClick={closePublicMenu}>{text('নোটিশ', 'Notices')}</a><a href="#fatwa" onClick={closePublicMenu}>{text('মাসআলা', 'Ask a question')}</a><a href="#contact" onClick={closePublicMenu}>{text('যোগাযোগ', 'Contact')}</a>
+            <a href="#about" onClick={closePublicMenu}>{text('একাডেমি', 'Academy')}</a><a href="#classes" onClick={closePublicMenu}>{text('ক্লাস', 'Classes')}</a><a href="#facilities" onClick={closePublicMenu}>{text('সুবিধা', 'Facilities')}</a><a href="#library" onClick={closePublicMenu}>{text('লাইব্রেরি', 'Library')}</a><a href="#notices" onClick={closePublicMenu}>{text('নোটিশ', 'Notices')}</a><a href="#contact" onClick={closePublicMenu}>{text('যোগাযোগ', 'Contact')}</a>
           </nav>
           <div className="real-nav-actions">
             {installEvent && <button className="real-install" onClick={installApp}>{text('অ্যাপ ইনস্টল', 'Install app')}</button>}
@@ -152,7 +152,7 @@ function App() {
             <button className="real-admin-link" onClick={() => { closePublicMenu(); setAuthMode('admin-login') }}>{text('অ্যাডমিন লগইন', 'Admin sign in')}</button>
           </div>
         </div>
-        <div className="real-nav-tools"><LanguageToggle/><button className="real-mobile-nav-toggle" type="button" aria-label={text(publicMenuOpen ? 'মেনু বন্ধ করুন' : 'মেনু খুলুন', publicMenuOpen ? 'Close menu' : 'Open menu')} aria-expanded={publicMenuOpen} aria-controls="public-navigation" onClick={() => setPublicMenuOpen(open => !open)}><span/><span/><span/><b>{text(publicMenuOpen ? 'বন্ধ করুন' : 'মেনু', publicMenuOpen ? 'Close' : 'Menu')}</b></button></div>
+        <div className="real-nav-tools"><a className="real-fatwa-cta" href="#fatwa" onClick={closePublicMenu}><span aria-hidden="true">✦</span><b className="fatwa-cta-full">{text('মাসআলা জিজ্ঞাসা', 'Ask a question')}</b><b className="fatwa-cta-compact">{text('মাসআলা', 'Ask Fatwa')}</b></a><LanguageToggle/><button className="real-mobile-nav-toggle" type="button" aria-label={text(publicMenuOpen ? 'মেনু বন্ধ করুন' : 'মেনু খুলুন', publicMenuOpen ? 'Close menu' : 'Open menu')} aria-expanded={publicMenuOpen} aria-controls="public-navigation" onClick={() => setPublicMenuOpen(open => !open)}><span/><span/><span/><b>{text(publicMenuOpen ? 'বন্ধ করুন' : 'মেনু', publicMenuOpen ? 'Close' : 'Menu')}</b></button></div>
       </div>
     </header>
     <section className="real-hero" id="top">
