@@ -4,6 +4,7 @@ import { supabase } from './services/supabase'
 import { bi } from './bilingual'
 import { LanguageToggle, useLanguage, type Language } from './language'
 import { readTabMemory, writeTabMemory } from './tab-memory'
+import { FatwaAnswers, FatwaQuestionForm } from './Fatwa'
 
 type PortalData = {
   enrollments: any[]; sessions: any[]; lessons: any[]; lessonLinks: any[]; homework: any[]; submissions: any[]; attendance: any[]; notices: any[]; notifications: any[]; library: any[]
@@ -108,28 +109,28 @@ export default function StudentPortal({ profile, onSignOut, onProfileUpdated }: 
     setBusyHomework(homeworkId); setSubmitMessage('')
     const submissionId = submission?.id ?? crypto.randomUUID()
     const uploaded: HomeworkAttachment[] = []
-    for (const file of answer.files) {
-      const safeName = file.name.replace(/[^A-Za-z0-9._-]/g, '_')
-      const path = `${profile.id}/${homeworkId}/${submissionId}/${crypto.randomUUID()}-${safeName}`
-      const { error: uploadError } = await supabase.storage.from(HOMEWORK_BUCKET).upload(path, file, { contentType: file.type || 'application/octet-stream', cacheControl: '3600', upsert: false })
-      if (uploadError) {
-        if (uploaded.length) await supabase.storage.from(HOMEWORK_BUCKET).remove(uploaded.map(item => item.path))
-        setBusyHomework(''); setSubmitMessage(bi(`ফাইল আপলোড হয়নি: ${uploadError.message}`, `File upload failed: ${uploadError.message}`, language)); return
+    try {
+      for (const file of answer.files) {
+        const safeName = file.name.replace(/[^A-Za-z0-9._-]/g, '_')
+        const path = `${profile.id}/${homeworkId}/${submissionId}/${crypto.randomUUID()}-${safeName}`
+        const { error: uploadError } = await supabase.storage.from(HOMEWORK_BUCKET).upload(path, file, { contentType: file.type || 'application/octet-stream', cacheControl: '3600', upsert: false })
+        if (uploadError) throw new Error(`ফাইল আপলোড হয়নি: ${uploadError.message}`)
+        uploaded.push({ path, name: file.name, type: file.type || 'application/octet-stream', size: file.size })
       }
-      uploaded.push({ path, name: file.name, type: file.type || 'application/octet-stream', size: file.size })
-    }
-    const previousAttachments: HomeworkAttachment[] = Array.isArray(submission?.attachments) ? submission.attachments : []
-    const payload = { answer_text: answer.text.trim(), answer_url: links[0] || null, answer_links: links, attachments: [...previousAttachments, ...uploaded] }
-    const result = submission
-      ? await supabase.from('homework_submissions').update(payload).eq('id', submission.id)
-      : await supabase.from('homework_submissions').insert({ id: submissionId, ...payload, homework_id: homeworkId, student_id: profile.id, status: 'submitted' })
-    setBusyHomework('')
-    if (result.error) {
+      const previousAttachments: HomeworkAttachment[] = Array.isArray(submission?.attachments) ? submission.attachments : []
+      const payload = { answer_text: answer.text.trim(), answer_url: links[0] || null, answer_links: links, attachments: [...previousAttachments, ...uploaded] }
+      const result = submission
+        ? await supabase.from('homework_submissions').update(payload).eq('id', submission.id)
+        : await supabase.from('homework_submissions').insert({ id: submissionId, ...payload, homework_id: homeworkId, student_id: profile.id, status: 'submitted' })
+      if (result.error) throw new Error(`উত্তর জমা হয়নি: ${result.error.message}`)
+      setAnswers(current => ({ ...current, [homeworkId]: { ...answer, links, files: [] } }))
+      setSubmitMessage(bi('হোমওয়ার্কের উত্তর জমা হয়েছে।', 'Homework answer submitted.', language))
+      setReload(value => value + 1)
+    } catch (error) {
       if (uploaded.length) await supabase.storage.from(HOMEWORK_BUCKET).remove(uploaded.map(item => item.path))
-      setSubmitMessage(bi('উত্তর জমা হয়নি। শুধু আপনার সক্রিয় ক্লাসের প্রকাশিত ও সময়সীমা থাকা হোমওয়ার্কে জমা দেওয়া যায়।', 'The answer was not submitted. You can submit only to published homework for your active classes before the deadline.', language)); return
-    }
-    setAnswers(current => ({ ...current, [homeworkId]: { ...answer, links, files: [] } }))
-    setSubmitMessage(bi('হোমওয়ার্কের উত্তর জমা হয়েছে।', 'Homework answer submitted.', language)); setReload(value => value + 1)
+      const detail = error instanceof Error ? error.message : 'আবার চেষ্টা করুন।'
+      setSubmitMessage(bi(`${detail} ক্লাসে সক্রিয় ভর্তি, প্রকাশিত হোমওয়ার্ক ও শেষ তারিখ মিলিয়ে দেখুন।`, `${detail} Check your active class enrollment, that the homework is published, and its deadline.`, language))
+    } finally { setBusyHomework('') }
   }
 
   async function markNotificationRead(id: string) {
@@ -144,9 +145,9 @@ export default function StudentPortal({ profile, onSignOut, onProfileUpdated }: 
   const attendanceRate = data.attendance.length ? Math.round(present * 100 / data.attendance.length) : null
   const submissionByHomework = new Map(data.submissions.map(item => [item.homework_id, item]))
   const dateForLanguage = (value: string, options: Intl.DateTimeFormatOptions) => date(value, options, language)
-  const nav = ['আমার পড়াশোনা', 'ক্লাসের সময়সূচি', 'দৈনিক পাঠ', 'হোমওয়ার্ক', 'লাইব্রেরি', 'উপস্থিতি', 'নোটিশ', 'বিজ্ঞপ্তি']
-  const navEnglish: Record<string, string> = { 'আমার পড়াশোনা': 'My Learning', 'ক্লাসের সময়সূচি': 'Class Schedule', 'দৈনিক পাঠ': 'Daily Lessons', 'হোমওয়ার্ক': 'Homework', 'লাইব্রেরি': 'Library', 'উপস্থিতি': 'Attendance', 'নোটিশ': 'Notices', 'বিজ্ঞপ্তি': 'Notifications' }
-  const navIcons: Record<string, string> = { 'আমার পড়াশোনা': '⌂', 'ক্লাসের সময়সূচি': '◷', 'দৈনিক পাঠ': '▤', 'হোমওয়ার্ক': '✓', 'লাইব্রেরি': '▧', 'উপস্থিতি': '◉', 'নোটিশ': '◈', 'বিজ্ঞপ্তি': '♧' }
+  const nav = ['আমার পড়াশোনা', 'ক্লাসের সময়সূচি', 'দৈনিক পাঠ', 'হোমওয়ার্ক', 'মাসআলা জিজ্ঞাসা', 'লাইব্রেরি', 'উপস্থিতি', 'নোটিশ', 'বিজ্ঞপ্তি']
+  const navEnglish: Record<string, string> = { 'আমার পড়াশোনা': 'My Learning', 'ক্লাসের সময়সূচি': 'Class Schedule', 'দৈনিক পাঠ': 'Daily Lessons', 'হোমওয়ার্ক': 'Homework', 'মাসআলা জিজ্ঞাসা': 'Ask a Question', 'লাইব্রেরি': 'Library', 'উপস্থিতি': 'Attendance', 'নোটিশ': 'Notices', 'বিজ্ঞপ্তি': 'Notifications' }
+  const navIcons: Record<string, string> = { 'আমার পড়াশোনা': '⌂', 'ক্লাসের সময়সূচি': '◷', 'দৈনিক পাঠ': '▤', 'হোমওয়ার্ক': '✓', 'মাসআলা জিজ্ঞাসা': '?', 'লাইব্রেরি': '▧', 'উপস্থিতি': '◉', 'নোটিশ': '◈', 'বিজ্ঞপ্তি': '♧' }
   return <main className="student-portal"><header className="student-topbar"><a className="student-brand" href="#student-home" aria-label="Almuafy Student Portal"><img src={`${import.meta.env.BASE_URL}images/my-own-logo.png`} alt=""/><span><b>{bi('আলমুয়াফী', 'Almuafy', language)}</b><small>{bi('শিক্ষার্থী পোর্টাল', 'Student Portal', language)}</small></span></a><div className="student-top-actions"><LanguageToggle/><button className="student-profile-action" onClick={() => { setProfileOpen(!profileOpen); setSaveMessage('') }}><span className="student-user-mark">{Array.from(profile.full_name || 'আ')[0]}</span><span>{bi('আমার প্রোফাইল', 'My Profile', language)}</span></button><button className="student-logout" onClick={onSignOut}>{bi('লগআউট', 'Sign out', language)}</button></div></header>
     <div className="student-layout"><aside className="student-nav" aria-label={bi('শিক্ষার্থীর মেনু', 'Student navigation', language)}><div className="student-nav-heading"><span>{bi('শেখার মেনু', 'Learning menu', language)}</span><small>{bi('আপনার পড়াশোনা', 'Your studies', language)}</small></div>{nav.map(item => <button key={item} className={active === item ? 'active' : ''} aria-current={active === item ? 'page' : undefined} onClick={() => selectSection(item)}><i aria-hidden="true">{navIcons[item]}</i><span>{bi(item, navEnglish[item], language)}</span>{active === item && <b aria-hidden="true">›</b>}</button>)}</aside>
       <section className="student-main" id="student-home"><div className="student-welcome"><div><span className="student-greeting">{bi('আসসালামু আলাইকুম', 'Assalamu Alaikum', language)}</span><h1>{profile.full_name || bi('প্রিয় শিক্ষার্থী', 'Dear student', language)}</h1><p>{bi('আপনার ক্লাস, পাঠ, উপস্থিতি ও হোমওয়ার্ক এক জায়গায়।', 'Your classes, lessons, attendance and homework in one place.', language)}</p></div><div className="student-welcome-mark" aria-hidden="true"><span>اقرأ</span><img src={`${import.meta.env.BASE_URL}images/my-own-logo.png`} alt=""/></div></div>
@@ -159,7 +160,8 @@ export default function StudentPortal({ profile, onSignOut, onProfileUpdated }: 
         const savedLinks = Array.isArray(submission?.answer_links) ? submission.answer_links : submission?.answer_url ? [submission.answer_url] : []
         const answer = answers[item.id] ?? { text: submission?.answer_text ?? '', links: savedLinks, files: [] }
         const savedAttachments: HomeworkAttachment[] = Array.isArray(submission?.attachments) ? submission.attachments : []
-        const canSubmit = !item.due_at || new Date(item.due_at).getTime() > Date.now() || submission?.status === 'needs_revision'
+        const deadlineOpen = !item.due_at || new Date(item.due_at).getTime() > Date.now()
+        const canSubmit = submission?.status === 'needs_revision' || (deadlineOpen && (!submission || submission.status === 'submitted'))
         return <article className="student-record student-homework" key={item.id}>
           <b>{item.title}</b>
           {item.due_at && <span>{bi('জমার শেষ সময়', 'Due', language)}: {dateForLanguage(item.due_at, { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}</span>}
@@ -182,11 +184,11 @@ export default function StudentPortal({ profile, onSignOut, onProfileUpdated }: 
             {!!answer.files.length && <div className="homework-evidence"><b>{bi('পাঠানোর জন্য নির্বাচিত', 'Selected to upload', language)}</b>{answer.files.map((file, index) => <span className="homework-selected-file" key={file.name + index}>{file.name} · {(file.size / 1024 / 1024).toFixed(1)} MB<button type="button" onClick={() => setAnswers(current => ({ ...current, [item.id]: { ...answer, files: answer.files.filter((_, i) => i !== index) } }))} aria-label={bi('ফাইল সরান', 'Remove file', language)}>×</button></span>)}</div>}
             <button className="primary-button" disabled={!canSubmit || busyHomework === item.id}>{busyHomework === item.id ? bi('জমা হচ্ছে…', 'Submitting…', language) : submission ? bi('উত্তর হালনাগাদ', 'Update answer', language) : bi('হোমওয়ার্ক জমা দিন', 'Submit homework', language)}</button>
             </fieldset>
-            {!canSubmit && <p className="homework-closed-message">{bi('জমার সময়সীমা শেষ। শিক্ষক সংশোধনের সুযোগ দিলে আবার জমা দিতে পারবেন।', 'The submission deadline has passed. You can submit again if your teacher requests a revision.', language)}</p>}
+          {!canSubmit && <p className="homework-closed-message">{submission?.status === 'reviewed' || submission?.status === 'completed' ? bi('শিক্ষক আপনার উত্তর পর্যালোচনা করেছেন।', 'Your teacher has reviewed this answer.', language) : bi('জমার সময়সীমা শেষ। শিক্ষক সংশোধনের সুযোগ দিলে আবার জমা দিতে পারবেন।', 'The submission deadline has passed. You can submit again if your teacher requests a revision.', language)}</p>}
           </form>
         </article>
       }) : <StudentEmpty text={studentText("আপনার সক্রিয় ক্লাসের জন্য কোনো হোমওয়ার্ক প্রকাশিত নেই।", language)}/>}
-    </PortalSection> : active === 'লাইব্রেরি' ? <PortalSection title={studentText('প্রকাশিত লাইব্রেরি উপকরণ', language)}>{data.library.length ? data.library.map(item => <article className="student-record" key={item.id}><b>{item.title}</b><p>{item.description}</p><a href={item.resource_url} target="_blank" rel="noreferrer">{studentText('উপকরণ খুলুন', language)} ↗</a></article>) : <StudentEmpty text={studentText("এখনো কোনো লাইব্রেরি উপকরণ প্রকাশিত হয়নি।", language)}/>}</PortalSection> : active === 'উপস্থিতি' ? <PortalSection title={studentText('আমার উপস্থিতি', language)}>{data.attendance.length ? data.attendance.map((item, index) => <article className="student-record" key={`${item.recorded_at}-${index}`}><b>{item.status === 'present' ? bi('উপস্থিত', 'Present', language) : item.status === 'late' ? bi('দেরি', 'Late', language) : bi('অনুপস্থিত', 'Absent', language)}</b><span>{dateForLanguage(item.recorded_at, { day: 'numeric', month: 'long', year: 'numeric' })}</span></article>) : <StudentEmpty text={studentText("এখনো কোনো উপস্থিতির রেকর্ড নেই।", language)}/>}</PortalSection> : active === 'নোটিশ' ? <PortalSection title={studentText('শিক্ষার্থীদের নোটিশ', language)}>{data.notices.length ? data.notices.map(item => <article className="student-record" key={item.id}><b>{item.title}{item.priority === 'important' ? ` · ${bi('জরুরি', 'Important', language)}` : ''}</b><p>{item.description}</p>{item.published_at && <span>{dateForLanguage(item.published_at, { day: 'numeric', month: 'long', year: 'numeric' })}</span>}</article>) : <StudentEmpty text={studentText("এখনো কোনো নোটিশ প্রকাশিত হয়নি।", language)}/>}</PortalSection> : <PortalSection title={studentText('আমার বিজ্ঞপ্তি', language)}>{data.notifications.length ? data.notifications.map(item => <article className={`student-record ${item.read_at ? '' : 'student-unread'}`} key={item.id}><b>{item.title}</b><p>{item.body}</p><span>{dateForLanguage(item.created_at, { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</span>{item.href?.startsWith('/') && <a href={`${import.meta.env.BASE_URL}${item.href.replace(/^\//, '')}`}>{bi('বিজ্ঞপ্তি খুলুন', 'Open notification', language)} ↗</a>}{!item.read_at && <button className="student-read-button" onClick={() => void markNotificationRead(item.id)}>{studentText('পড়া হয়েছে চিহ্নিত করুন', language)}</button>}</article>) : <StudentEmpty text={studentText("আপনার জন্য কোনো বিজ্ঞপ্তি নেই।", language)}/>}</PortalSection>}
+    </PortalSection> : active === 'মাসআলা জিজ্ঞাসা' ? <><PortalSection title={studentText('মাসআলা জিজ্ঞাসা করুন', language)}><FatwaQuestionForm/></PortalSection><PortalSection title={studentText('প্রকাশিত উত্তর', language)}><FatwaAnswers/></PortalSection></> : active === 'লাইব্রেরি' ? <PortalSection title={studentText('প্রকাশিত লাইব্রেরি উপকরণ', language)}>{data.library.length ? data.library.map(item => <article className="student-record" key={item.id}><b>{item.title}</b><p>{item.description}</p><a href={item.resource_url} target="_blank" rel="noreferrer">{studentText('উপকরণ খুলুন', language)} ↗</a></article>) : <StudentEmpty text={studentText("এখনো কোনো লাইব্রেরি উপকরণ প্রকাশিত হয়নি।", language)}/>}</PortalSection> : active === 'উপস্থিতি' ? <PortalSection title={studentText('আমার উপস্থিতি', language)}>{data.attendance.length ? data.attendance.map((item, index) => <article className="student-record" key={`${item.recorded_at}-${index}`}><b>{item.status === 'present' ? bi('উপস্থিত', 'Present', language) : item.status === 'late' ? bi('দেরি', 'Late', language) : bi('অনুপস্থিত', 'Absent', language)}</b><span>{dateForLanguage(item.recorded_at, { day: 'numeric', month: 'long', year: 'numeric' })}</span></article>) : <StudentEmpty text={studentText("এখনো কোনো উপস্থিতির রেকর্ড নেই।", language)}/>}</PortalSection> : active === 'নোটিশ' ? <PortalSection title={studentText('শিক্ষার্থীদের নোটিশ', language)}>{data.notices.length ? data.notices.map(item => <article className="student-record" key={item.id}><b>{item.title}{item.priority === 'important' ? ` · ${bi('জরুরি', 'Important', language)}` : ''}</b><p>{item.description}</p>{item.published_at && <span>{dateForLanguage(item.published_at, { day: 'numeric', month: 'long', year: 'numeric' })}</span>}</article>) : <StudentEmpty text={studentText("এখনো কোনো নোটিশ প্রকাশিত হয়নি।", language)}/>}</PortalSection> : <PortalSection title={studentText('আমার বিজ্ঞপ্তি', language)}>{data.notifications.length ? data.notifications.map(item => <article className={`student-record ${item.read_at ? '' : 'student-unread'}`} key={item.id}><b>{item.title}</b><p>{item.body}</p><span>{dateForLanguage(item.created_at, { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</span>{item.href?.startsWith('/') && <a href={`${import.meta.env.BASE_URL}${item.href.replace(/^\//, '')}`}>{bi('বিজ্ঞপ্তি খুলুন', 'Open notification', language)} ↗</a>}{!item.read_at && <button className="student-read-button" onClick={() => void markNotificationRead(item.id)}>{studentText('পড়া হয়েছে চিহ্নিত করুন', language)}</button>}</article>) : <StudentEmpty text={studentText("আপনার জন্য কোনো বিজ্ঞপ্তি নেই।", language)}/>}</PortalSection>}
         <footer className="student-footer">{bi('আলমুয়াফী অনলাইন একাডেমি', 'Almuafy Online Academy', language)} · {dateForLanguage(new Date().toISOString(), { day: 'numeric', month: 'long', year: 'numeric' })}</footer>
       </section></div>
   </main>

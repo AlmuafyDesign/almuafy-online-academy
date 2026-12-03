@@ -516,3 +516,69 @@
 .submission-image-preview { display: grid; justify-items: start; gap: 4px; color: #087983; font-size: 11px; }
 .submission-image-preview img { max-width: min(100%, 360px); max-height: 280px; object-fit: contain; border: 1px solid #d9e8ea; border-radius: 9px; background: #fff; }
 .submission-no-answer { color: #8197a0; font-size: 11px; }
+
+/* Keep student controls readable in every interaction state. */
+.student-portal .student-nav button:hover { color: #173f50; }
+.student-portal .student-nav button:hover span { color: #173f50; }
+.student-portal .student-nav button.active:hover,
+.student-portal .student-nav button.active:hover span { color: #fff; }
+.student-portal .student-nav button:focus-visible,
+.student-portal button:focus-visible,
+.student-portal a:focus-visible { outline: 3px solid #c99a3c; outline-offset: 3px; }
+.student-homework form fieldset:disabled { opacity: 1; }
+.student-homework form fieldset:disabled label,
+.student-homework form fieldset:disabled .homework-link-editor,
+.student-homework form fieldset:disabled .homework-evidence { color: #526f7b; }
+.student-homework form fieldset:disabled input,
+.student-homework form fieldset:disabled textarea { color: #536d77; background: #f1f5f5; -webkit-text-fill-color: #536d77; }
+.homework-closed-message { color: #674d1d; }
+
+.fatwa-question-form { display: grid; gap: 15px; color: #244d5a; }
+.fatwa-question-form label,
+.fatwa-admin-answer { display: grid; gap: 8px; color: #214b5a; font-weight: 650; }
+.fatwa-question-form textarea,
+.fatwa-admin-answer textarea { width: 100%; min-height: 135px; resize: vertical; border: 1px solid #c9dedd; border-radius: 12px; padding: 13px 14px; background: rgba(255,255,255,.9); color: #183f50; font: inherit; line-height: 1.75; }
+.fatwa-question-form textarea::placeholder,
+.fatwa-admin-answer textarea::placeholder { color: #718993; }
+.fatwa-question-form textarea:focus,
+.fatwa-admin-answer textarea:focus { outline: 3px solid #cde7e3; border-color: #178c91; }
+.fatwa-form-note { color: #496a75; font-size: 13px; line-height: 1.75; }
+.fatwa-honeypot { position: absolute !important; inset-inline-start: -10000px !important; width: 1px !important; height: 1px !important; overflow: hidden !important; }
+.fatwa-form-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.fatwa-form-footer small,
+.fatwa-admin-actions small { color: #5b7680; }
+.fatwa-feedback { margin: 0; padding: 11px 13px; border: 1px solid #b9dfd1; border-radius: 10px; background: #effaf5; color: #205e43; line-height: 1.7; overflow-wrap: anywhere; }
+.fatwa-feedback.is-error { border-color: #e5c2bd; background: #fff5f2; color: #8a342a; }
+.fatwa-answer-list,
+.fatwa-admin-list { display: grid; gap: 12px; }
+.fatwa-answer-card { position: relative; display: grid; gap: 8px; padding: 17px 18px 15px 52px; border: 1px solid #d4e5e4; border-radius: 13px; background: rgba(255,255,255,.84); }
+.fatwa-answer-index { position: absolute; inset-inline-start: 14px; top: 16px; display: grid; place-items: center; width: 27px; height: 27px; border-radius: 9px; background: #e6f4f1; color: #087983; font-weight: 700; }
+.fatwa-answer-card p { margin: 0; color: #294e5b; line-height: 1.9; white-space: pre-wrap; overflow-wrap: anywhere; }
+.fatwa-answer-card small { color: #617b84; }
+.fatwa-empty { padding: 17px; border: 1px dashed #c8dddd; border-radius: 12px; background: rgba(255,255,255,.6); color: #526f7b; line-height: 1.7; }
+.fatwa-empty p { margin: 0; }
+.fatwa-admin-card { display: grid; gap: 16px; }
+.fatwa-admin-card-head,
+.fatwa-admin-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.fatwa-admin-card-head time { color: #5d7882; font-size: 12px; }
+.fatwa-status { padding: 5px 10px; border-radius: 99px; background: #edf5f4; color: #3e6770; font-size: 12px; }
+.fatwa-status.answered { background: #eaf7ef; color: #28714c; }
+.fatwa-status.archived { background: #f1f2f5; color: #596575; }
+.fatwa-question-text { padding: 14px 16px; border-inline-start: 3px solid #bd9847; border-radius: 8px; background: #fff9ea; color: #493f29; line-height: 1.85; white-space: pre-wrap; overflow-wrap: anywhere; }
+.fatwa-admin-success { padding: 11px 14px; border: 1px solid #b9dfd1; border-radius: 10px; background: #effaf5; color: #205e43; }
+.real-fatwa-layout { display: grid; grid-template-columns: minmax(0, .95fr) minmax(0, 1.05fr); gap: 20px; align-items: start; }
+.real-fatwa-section .real-info-card,
+.real-fatwa-answers { min-width: 0; padding: 22px; border: 1px solid #dce9e7; border-radius: 18px; background: rgba(255,255,255,.84); box-shadow: 0 14px 34px #174c5b0d, inset 0 1px #fff; }
+.real-fatwa-section .real-info-card h3,
+.real-fatwa-answers h3 { margin: 0 0 16px; color: #173f50; font-size: 19px; }
+.real-fatwa-section .fatwa-question-form .primary-button { justify-self: start; }
+.real-fatwa-answers { display: grid; gap: 12px; }
+.real-fatwa-answers .fatwa-answer-list { max-height: 680px; overflow: auto; padding-inline-end: 3px; }
+.student-portal .fatwa-question-form .primary-button { justify-self: start; }
+@media (max-width: 640px) {
+  .real-fatwa-layout { grid-template-columns: 1fr; gap: 14px; }
+  .real-fatwa-section .real-info-card, .real-fatwa-answers { padding: 17px; }
+  .fatwa-form-footer, .fatwa-admin-actions { align-items: stretch; flex-direction: column; }
+  .fatwa-form-footer .primary-button, .fatwa-admin-actions button { width: 100%; }
+  .fatwa-answer-card { padding-inline-start: 47px; }
+}

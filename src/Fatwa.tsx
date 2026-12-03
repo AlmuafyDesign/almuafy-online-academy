@@ -1,0 +1,113 @@
+import { useEffect, useState, type FormEvent } from 'react'
+import { supabase } from './services/supabase'
+import { bi } from './bilingual'
+import { useLanguage } from './language'
+
+type PublicAnswer = { id: string; answer_text: string; published_at: string }
+type FatwaQuestion = { id: string; question_text: string; status: 'pending' | 'answered' | 'archived'; answer_text: string | null; created_at: string; answered_at: string | null }
+
+export function FatwaQuestionForm() {
+  const { language } = useLanguage()
+  const [question, setQuestion] = useState('')
+  const [website, setWebsite] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [message, setMessage] = useState('')
+  const [failed, setFailed] = useState(false)
+
+  async function submit(event: FormEvent) {
+    event.preventDefault()
+    const cleanQuestion = question.trim()
+    if (cleanQuestion.length < 10) { setFailed(true); setMessage(bi('প্রশ্নটি আরেকটু বিস্তারিত লিখুন (কমপক্ষে ১০ অক্ষর)।', 'Please add a little more detail (at least 10 characters).', language)); return }
+    if (cleanQuestion.length > 4000) { setFailed(true); setMessage(bi('প্রশ্নটি ৪,০০০ অক্ষরের মধ্যে রাখুন।', 'Keep your question within 4,000 characters.', language)); return }
+    if (website) { setQuestion(''); setWebsite(''); setFailed(false); setMessage(bi('প্রশ্নটি গ্রহণ করা হয়েছে। উপযুক্ত হলে উত্তর প্রকাশ করা হবে।', 'Your question was received. An answer will be published when available.', language)); return }
+    if (!supabase) { setFailed(true); setMessage(bi('এই মুহূর্তে প্রশ্ন পাঠানো যাচ্ছে না। পরে আবার চেষ্টা করুন।', 'Questions cannot be sent right now. Please try again later.', language)); return }
+    setSaving(true); setFailed(false); setMessage('')
+    try {
+      const { error } = await supabase.from('fatwa_questions').insert({ question_text: cleanQuestion })
+      if (error) throw error
+      setQuestion('')
+      setMessage(bi('প্রশ্নটি গ্রহণ করা হয়েছে। উত্তর নির্বাচিত হলে পরিচয় ছাড়াই প্রকাশ করা হবে।', 'Your question was received. If answered, only the answer will be published.', language))
+    } catch (error) {
+      setFailed(true)
+      const detail = error instanceof Error ? error.message : ''
+      setMessage(bi(`প্রশ্ন পাঠানো যায়নি। ${detail ? `কারণ: ${detail}` : 'আবার চেষ্টা করুন।'}`, `Could not send the question. ${detail ? `Reason: ${detail}` : 'Please try again.'}`, language))
+    } finally { setSaving(false) }
+  }
+
+  return <form className="fatwa-question-form" onSubmit={event => void submit(event)}>
+    <label>{bi('আপনার মাসআলার প্রশ্ন', 'Your question', language)}<textarea rows={5} maxLength={4000} value={question} onChange={event => setQuestion(event.target.value)} placeholder={bi('প্রশ্নটি পরিষ্কারভাবে লিখুন…', 'Write your question clearly…', language)} required/></label>
+    <span className="fatwa-form-note">{bi('নাম, ফোন বা পরিচয় দিতে হবে না। প্রকাশিত পাতায় প্রশ্নকারীর পরিচয় দেখানো হবে না—শুধু নির্বাচিত উত্তর দেখানো হবে।', 'No name, phone, or identity is needed. Public pages will show only selected answers, never the questioner’s identity.', language)}</span>
+    <label className="fatwa-honeypot" aria-hidden="true">Website<input tabIndex={-1} autoComplete="off" value={website} onChange={event => setWebsite(event.target.value)}/></label>
+    <div className="fatwa-form-footer"><small>{question.length}/4,000</small><button className="primary-button" disabled={saving || question.trim().length < 10}>{saving ? bi('পাঠানো হচ্ছে…', 'Sending…', language) : bi('প্রশ্ন পাঠান', 'Send question', language)}</button></div>
+    {message && <p className={`fatwa-feedback${failed ? ' is-error' : ''}`} role="status">{message}</p>}
+  </form>
+}
+
+export function FatwaAnswers({ limit = 12 }: { limit?: number }) {
+  const { language } = useLanguage()
+  const [answers, setAnswers] = useState<PublicAnswer[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(false)
+  useEffect(() => {
+    let live = true
+    async function load() {
+      if (!supabase) { setLoading(false); setError(true); return }
+      const { data, error: loadError } = await supabase.from('fatwa_public_answers').select('id,answer_text,published_at').order('published_at', { ascending: false }).limit(limit)
+      if (!live) return
+      setAnswers(data ?? []); setError(Boolean(loadError)); setLoading(false)
+    }
+    void load()
+    return () => { live = false }
+  }, [limit])
+  if (loading) return <div className="fatwa-empty">{bi('প্রকাশিত উত্তর লোড হচ্ছে…', 'Loading published answers…', language)}</div>
+  if (error) return <div className="fatwa-empty">{bi('উত্তর এখন লোড করা যাচ্ছে না।', 'Answers are unavailable right now.', language)}</div>
+  if (!answers.length) return <div className="fatwa-empty">{bi('এখনো কোনো উত্তর প্রকাশ করা হয়নি।', 'No answers have been published yet.', language)}</div>
+  return <div className="fatwa-answer-list">{answers.map((answer, index) => <article className="fatwa-answer-card" key={answer.id}><span className="fatwa-answer-index">{new Intl.NumberFormat(language === 'bn' ? 'bn-BD' : 'en-US').format(index + 1)}</span><p>{answer.answer_text}</p><small>{new Intl.DateTimeFormat(language === 'bn' ? 'bn-BD' : 'en-GB', { timeZone: 'Asia/Dhaka', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(answer.published_at))}</small></article>)}</div>
+}
+
+export function AdminFatwaManager() {
+  const [questions, setQuestions] = useState<FatwaQuestion[]>([])
+  const [drafts, setDrafts] = useState<Record<string, string>>({})
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState('')
+  const [error, setError] = useState('')
+  const [message, setMessage] = useState('')
+  const [reload, setReload] = useState(0)
+  useEffect(() => {
+    let live = true
+    async function load() {
+      if (!supabase) { setError('Supabase সংযোগ সেট করা নেই।'); setLoading(false); return }
+      setLoading(true); setError('')
+      const { data, error: loadError } = await supabase.from('fatwa_questions').select('*').order('created_at', { ascending: false }).limit(200)
+      if (!live) return
+      if (loadError) setError(`প্রশ্ন লোড হয়নি: ${loadError.message}`)
+      const rows = (data ?? []) as FatwaQuestion[]
+      setQuestions(rows)
+      setDrafts(current => Object.fromEntries(rows.map(row => [row.id, current[row.id] ?? row.answer_text ?? ''])))
+      setLoading(false)
+    }
+    void load()
+    return () => { live = false }
+  }, [reload])
+  async function publish(question: FatwaQuestion) {
+    const answer = (drafts[question.id] ?? '').trim()
+    if (!answer) { setError('প্রকাশ করার আগে উত্তর লিখুন।'); return }
+    if (!supabase) return
+    setSaving(question.id); setError(''); setMessage('')
+    const { error: saveError } = await supabase.rpc('publish_fatwa_answer', { p_question_id: question.id, p_answer_text: answer })
+    setSaving('')
+    if (saveError) { setError(`উত্তর প্রকাশ হয়নি: ${saveError.message}`); return }
+    setMessage('উত্তর প্রকাশিত হয়েছে। পাবলিক সাইটে শুধু উত্তরটি দেখা যাবে।')
+    setReload(value => value + 1)
+  }
+  return <section className="premium-module fatwa-admin-module">
+    <div className="premium-section-title"><div><div className="premium-date"><span/> একাডেমি পরিচালনা</div><h2>মাসআলা প্রশ্ন ও উত্তর</h2><p>প্রশ্নকারীর কোনো পরিচয় নেওয়া বা প্রকাশ করা হয় না। প্রকাশিত তালিকায় কেবল উত্তর থাকে।</p></div><span className="live-pill"><i/> গোপনীয় প্রশ্ন</span></div>
+    {(error || message) && <div className={error ? 'premium-alert' : 'fatwa-admin-success'} role="status">{error || message}</div>}
+    {loading ? <article className="premium-panel"><div className="premium-empty"><p>প্রশ্ন লোড হচ্ছে…</p></div></article> : questions.length ? <div className="fatwa-admin-list">{questions.map(question => <article className="premium-panel fatwa-admin-card" key={question.id}>
+      <div className="fatwa-admin-card-head"><span className={`fatwa-status ${question.status}`}>{question.status === 'answered' ? 'উত্তর প্রকাশিত' : question.status === 'archived' ? 'আর্কাইভ' : 'নতুন প্রশ্ন'}</span><time>{new Intl.DateTimeFormat('bn-BD', { timeZone: 'Asia/Dhaka', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(question.created_at))}</time></div>
+      <div className="fatwa-question-text">{question.question_text}</div>
+      <label className="fatwa-admin-answer">আপনার উত্তর<textarea rows={5} value={drafts[question.id] ?? ''} onChange={event => setDrafts(current => ({ ...current, [question.id]: event.target.value }))} placeholder="উত্তর লিখুন…"/></label>
+      <div className="fatwa-admin-actions"><small>প্রকাশ করলে পাবলিক সাইটে শুধু উত্তরটি যাবে।</small><button className="premium-add" disabled={Boolean(saving) || !(drafts[question.id] ?? '').trim()} onClick={() => void publish(question)}>{saving === question.id ? 'প্রকাশ হচ্ছে…' : question.status === 'answered' ? 'উত্তর হালনাগাদ ও প্রকাশ' : 'উত্তর প্রকাশ করুন'}</button></div>
+    </article>)}</div> : <article className="premium-panel"><div className="premium-empty"><span>✦</span><p>এখনো কোনো নতুন প্রশ্ন আসেনি।</p></div></article>}
+  </section>
+}
