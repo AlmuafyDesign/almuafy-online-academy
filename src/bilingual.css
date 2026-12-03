@@ -589,6 +589,10 @@
 .fatwa-admin-card-head,
 .fatwa-admin-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .fatwa-admin-card-head time { color: #5d7882; font-size: 12px; }
+.fatwa-admin-actions .fatwa-delete-action { min-height: 42px; display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 10px 15px; border: 1px solid #dc8888; border-radius: 11px; color: #8d2525; background: linear-gradient(135deg, #fff0ee, #ffe4e1); box-shadow: 0 4px 12px rgba(130,35,35,.12); font: inherit; font-size: 13px; font-weight: 750; cursor: pointer; transition: transform .16s ease, box-shadow .16s ease, background .16s ease; }
+.fatwa-admin-actions .fatwa-delete-action:hover { color: #741919; background: #ffdcda; border-color: #c95757; box-shadow: 0 7px 18px rgba(130,35,35,.18); transform: translateY(-1px); }
+.fatwa-admin-actions .fatwa-delete-action:focus-visible { outline: 3px solid #e7abab; outline-offset: 2px; }
+.fatwa-admin-actions .fatwa-delete-action:disabled { opacity: .62; cursor: wait; transform: none; }
 .fatwa-status { padding: 5px 10px; border-radius: 99px; background: #edf5f4; color: #3e6770; font-size: 12px; }
 .fatwa-status.answered { background: #eaf7ef; color: #28714c; }
 .fatwa-status.archived { background: #f1f2f5; color: #596575; }
