@@ -4,11 +4,13 @@ import { bi } from './bilingual'
 import { useLanguage } from './language'
 
 type PublicAnswer = { id: string; answer_text: string; published_at: string }
-type FatwaQuestion = { id: string; question_text: string; status: 'pending' | 'answered' | 'archived'; answer_text: string | null; created_at: string; answered_at: string | null }
+type FatwaQuestion = { id: string; question_text: string; asker_name: string; asker_address: string; status: 'pending' | 'answered' | 'archived'; answer_text: string | null; created_at: string; answered_at: string | null }
 
 export function FatwaQuestionForm() {
   const { language } = useLanguage()
   const [question, setQuestion] = useState('')
+  const [name, setName] = useState('')
+  const [address, setAddress] = useState('')
   const [website, setWebsite] = useState('')
   const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState('')
@@ -17,15 +19,18 @@ export function FatwaQuestionForm() {
   async function submit(event: FormEvent) {
     event.preventDefault()
     const cleanQuestion = question.trim()
+    const cleanName = name.trim()
+    const cleanAddress = address.trim()
+    if (cleanName.length < 2 || cleanAddress.length < 3) { setFailed(true); setMessage(bi('নাম ও ঠিকানা লিখুন।', 'Please enter your name and address.', language)); return }
     if (cleanQuestion.length < 10) { setFailed(true); setMessage(bi('প্রশ্নটি আরেকটু বিস্তারিত লিখুন (কমপক্ষে ১০ অক্ষর)।', 'Please add a little more detail (at least 10 characters).', language)); return }
     if (cleanQuestion.length > 4000) { setFailed(true); setMessage(bi('প্রশ্নটি ৪,০০০ অক্ষরের মধ্যে রাখুন।', 'Keep your question within 4,000 characters.', language)); return }
     if (website) { setQuestion(''); setWebsite(''); setFailed(false); setMessage(bi('প্রশ্নটি গ্রহণ করা হয়েছে। উপযুক্ত হলে উত্তর প্রকাশ করা হবে।', 'Your question was received. An answer will be published when available.', language)); return }
     if (!supabase) { setFailed(true); setMessage(bi('এই মুহূর্তে প্রশ্ন পাঠানো যাচ্ছে না। পরে আবার চেষ্টা করুন।', 'Questions cannot be sent right now. Please try again later.', language)); return }
     setSaving(true); setFailed(false); setMessage('')
     try {
-      const { error } = await supabase.from('fatwa_questions').insert({ question_text: cleanQuestion })
+      const { error } = await supabase.from('fatwa_questions').insert({ question_text: cleanQuestion, asker_name: cleanName, asker_address: cleanAddress })
       if (error) throw error
-      setQuestion('')
+      setQuestion(''); setName(''); setAddress('')
       setMessage(bi('প্রশ্নটি গ্রহণ করা হয়েছে। উত্তর নির্বাচিত হলে পরিচয় ছাড়াই প্রকাশ করা হবে।', 'Your question was received. If answered, only the answer will be published.', language))
     } catch (error) {
       setFailed(true)
@@ -35,8 +40,10 @@ export function FatwaQuestionForm() {
   }
 
   return <form className="fatwa-question-form" onSubmit={event => void submit(event)}>
+    <label>{bi('আপনার নাম', 'Your name', language)}<input value={name} onChange={event => setName(event.target.value)} maxLength={120} required/></label>
+    <label>{bi('আপনার ঠিকানা', 'Your address', language)}<input value={address} onChange={event => setAddress(event.target.value)} maxLength={300} required/></label>
     <label>{bi('আপনার মাসআলার প্রশ্ন', 'Your question', language)}<textarea rows={5} maxLength={4000} value={question} onChange={event => setQuestion(event.target.value)} placeholder={bi('প্রশ্নটি পরিষ্কারভাবে লিখুন…', 'Write your question clearly…', language)} required/></label>
-    <span className="fatwa-form-note">{bi('নাম, ফোন বা পরিচয় দিতে হবে না। প্রকাশিত পাতায় প্রশ্নকারীর পরিচয় দেখানো হবে না—শুধু নির্বাচিত উত্তর দেখানো হবে।', 'No name, phone, or identity is needed. Public pages will show only selected answers, never the questioner’s identity.', language)}</span>
+    <span className="fatwa-form-note">{bi('আপনার নাম ও ঠিকানা শুধু অ্যাডমিন দেখবেন। পাবলিক পাতায় পরিচয় ছাড়া শুধু প্রকাশিত উত্তর দেখানো হবে।', 'Only the administrator can see your name and address. Public pages show the published answer without your identity.', language)}</span>
     <label className="fatwa-honeypot" aria-hidden="true">Website<input tabIndex={-1} autoComplete="off" value={website} onChange={event => setWebsite(event.target.value)}/></label>
     <div className="fatwa-form-footer"><small>{question.length}/4,000</small><button className="primary-button" disabled={saving || question.trim().length < 10}>{saving ? bi('পাঠানো হচ্ছে…', 'Sending…', language) : bi('প্রশ্ন পাঠান', 'Send question', language)}</button></div>
     {message && <p className={`fatwa-feedback${failed ? ' is-error' : ''}`} role="status">{message}</p>}
@@ -73,6 +80,7 @@ export function AdminFatwaManager() {
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
   const [reload, setReload] = useState(0)
+  const [deleting, setDeleting] = useState('')
   useEffect(() => {
     let live = true
     async function load() {
@@ -100,14 +108,22 @@ export function AdminFatwaManager() {
     setMessage('উত্তর প্রকাশিত হয়েছে। পাবলিক সাইটে শুধু উত্তরটি দেখা যাবে।')
     setReload(value => value + 1)
   }
+  async function remove(question: FatwaQuestion) {
+    if (!supabase || deleting || !window.confirm(`${question.asker_name || 'প্রশ্নকারী'}-এর প্রশ্ন ও প্রকাশিত উত্তর মুছবেন?`)) return
+    setDeleting(question.id); setError('')
+    const { error: deleteError } = await supabase.rpc('delete_fatwa_question', { p_question_id: question.id })
+    setDeleting('')
+    if (deleteError) { setError(`প্রশ্ন মোছা যায়নি: ${deleteError.message}`); return }
+    setMessage('প্রশ্ন ও প্রকাশিত উত্তর মুছে ফেলা হয়েছে।'); setReload(value => value + 1)
+  }
   return <section className="premium-module fatwa-admin-module">
-    <div className="premium-section-title"><div><div className="premium-date"><span/> একাডেমি পরিচালনা</div><h2>মাসআলা প্রশ্ন ও উত্তর</h2><p>প্রশ্নকারীর কোনো পরিচয় নেওয়া বা প্রকাশ করা হয় না। প্রকাশিত তালিকায় কেবল উত্তর থাকে।</p></div><span className="live-pill"><i/> গোপনীয় প্রশ্ন</span></div>
+    <div className="premium-section-title"><div><div className="premium-date"><span/> একাডেমি পরিচালনা</div><h2>মাসআলা প্রশ্ন ও উত্তর</h2><p>প্রশ্নকারীর নাম ও ঠিকানা শুধু অ্যাডমিন দেখেন। প্রকাশিত তালিকায় কেবল উত্তর থাকে।</p></div><span className="live-pill"><i/> গোপনীয় প্রশ্ন</span></div>
     {(error || message) && <div className={error ? 'premium-alert' : 'fatwa-admin-success'} role="status">{error || message}</div>}
     {loading ? <article className="premium-panel"><div className="premium-empty"><p>প্রশ্ন লোড হচ্ছে…</p></div></article> : questions.length ? <div className="fatwa-admin-list">{questions.map(question => <article className="premium-panel fatwa-admin-card" key={question.id}>
       <div className="fatwa-admin-card-head"><span className={`fatwa-status ${question.status}`}>{question.status === 'answered' ? 'উত্তর প্রকাশিত' : question.status === 'archived' ? 'আর্কাইভ' : 'নতুন প্রশ্ন'}</span><time>{new Intl.DateTimeFormat('bn-BD', { timeZone: 'Asia/Dhaka', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(question.created_at))}</time></div>
-      <div className="fatwa-question-text">{question.question_text}</div>
+      <div className="fatwa-question-text">{question.question_text}</div><div className="fatwa-question-text"><b>প্রশ্নকারী:</b> {question.asker_name || 'পুরোনো প্রশ্ন'} · <b>ঠিকানা:</b> {question.asker_address || '—'}</div>
       <label className="fatwa-admin-answer">আপনার উত্তর<textarea rows={5} value={drafts[question.id] ?? ''} onChange={event => setDrafts(current => ({ ...current, [question.id]: event.target.value }))} placeholder="উত্তর লিখুন…"/></label>
-      <div className="fatwa-admin-actions"><small>প্রকাশ করলে পাবলিক সাইটে শুধু উত্তরটি যাবে।</small><button className="premium-add" disabled={Boolean(saving) || !(drafts[question.id] ?? '').trim()} onClick={() => void publish(question)}>{saving === question.id ? 'প্রকাশ হচ্ছে…' : question.status === 'answered' ? 'উত্তর হালনাগাদ ও প্রকাশ' : 'উত্তর প্রকাশ করুন'}</button></div>
+      <div className="fatwa-admin-actions"><small>প্রকাশ করলে পাবলিক সাইটে শুধু উত্তরটি যাবে।</small><button className="manager-delete" disabled={Boolean(deleting)} onClick={() => void remove(question)}>{deleting === question.id ? 'মোছা হচ্ছে…' : 'প্রশ্ন ও উত্তর মুছুন'}</button><button className="premium-add" disabled={Boolean(saving) || !(drafts[question.id] ?? '').trim()} onClick={() => void publish(question)}>{saving === question.id ? 'প্রকাশ হচ্ছে…' : question.status === 'answered' ? 'উত্তর হালনাগাদ ও প্রকাশ' : 'উত্তর প্রকাশ করুন'}</button></div>
     </article>)}</div> : <article className="premium-panel"><div className="premium-empty"><span>✦</span><p>এখনো কোনো নতুন প্রশ্ন আসেনি।</p></div></article>}
   </section>
 }
