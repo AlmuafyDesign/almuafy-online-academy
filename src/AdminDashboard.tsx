@@ -478,6 +478,37 @@ function ModuleManager({ active, profile, query }: { active: string; profile: Ac
     setMessage('হোমওয়ার্ক জমা, সব ফাইল ও মূল্যায়ন মুছে ফেলা হয়েছে।')
     setReload(value => value + 1)
   }
+  async function deleteModuleRow(row: Record<string, any>) {
+    if (!supabase || ['profiles', 'activity_logs', 'homework', 'homework_submissions'].includes(config.table)) return
+    const label = config.titleKeys.map(key => row[key] ? displayValue(key, row[key]) : '').find(Boolean) || row.id
+    const cascadeNote = config.table === 'classes'
+      ? ' ক্লাসের সময়সূচি, ভর্তি, পাঠ, হোমওয়ার্ক ও মূল্যায়নের সংশ্লিষ্ট রেকর্ডও মুছে যাবে।'
+      : config.table === 'class_sessions' ? ' এই সেশনের উপস্থিতির রেকর্ডও মুছে যাবে।'
+        : config.table === 'daily_lessons' ? ' পাঠের সঙ্গে যুক্ত লিংকও মুছে যাবে।' : ''
+    if (!window.confirm(`“${label}” স্থায়ীভাবে মুছবেন?${cascadeNote} এই কাজ ফিরিয়ে আনা যাবে না।`)) return
+    setSaving(true); setError(''); setMessage('')
+    if (config.table === 'classes') {
+      const { data: homework, error: homeworkError } = await supabase.from('homework').select('id').eq('class_id', row.id)
+      if (homeworkError) { setSaving(false); setError(`সংশ্লিষ্ট হোমওয়ার্ক দেখা যায়নি: ${homeworkError.message}`); return }
+      const homeworkIds = (homework ?? []).map(item => item.id)
+      if (homeworkIds.length) {
+        const { data: submissions, error: submissionError } = await supabase.from('homework_submissions').select('attachments').in('homework_id', homeworkIds)
+        if (submissionError) { setSaving(false); setError(`সংশ্লিষ্ট জমা দেখা যায়নি: ${submissionError.message}`); return }
+        const paths = (submissions ?? []).flatMap(item => Array.isArray(item.attachments) ? item.attachments.map((file: any) => file.path).filter(Boolean) : [])
+        if (paths.length) {
+          const { error: filesError } = await supabase.storage.from('homework-submissions').remove(paths)
+          if (filesError) { setSaving(false); setError(`জমার ফাইল মুছতে পারিনি: ${filesError.message}`); return }
+        }
+      }
+    }
+    const { error: deleteError } = await supabase.from(config.table).delete().eq('id', row.id)
+    setSaving(false)
+    if (deleteError) { setError(`মোছা যায়নি: ${deleteError.message}`); return }
+    void supabase.from('activity_logs').insert({ actor_id: profile.id, action: 'রেকর্ড মুছে ফেলা', entity_type: config.table, entity_id: row.id, details: { label } })
+    setMessage(`“${label}” মুছে ফেলা হয়েছে।`)
+    if (editing?.id === row.id) closeForm()
+    setReload(value => value + 1)
+  }
   async function save(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault(); if (!supabase) return
     setSaving(true); setError(''); setMessage('')
@@ -523,11 +554,11 @@ function ModuleManager({ active, profile, query }: { active: string; profile: Ac
   const visibleRows = rows.filter(row => JSON.stringify(row).toLowerCase().includes(query.toLowerCase()))
   const labelFor = (field: ManagerField) => field.options ?? references[field.key] ?? []
   const displayValue = (key: string, value: any) => references[key]?.find(option => option.value === value)?.label ?? statusLabels[String(value)] ?? String(value)
-  return <section className="premium-module"><div className="premium-section-title"><div><div className="premium-date"><span/> একাডেমি পরিচালনা</div><h2>{active}</h2><p>রেকর্ড যোগ করুন, পরিবর্তন করুন ও প্রকাশনার অবস্থা নিয়ন্ত্রণ করুন।</p></div><span className="live-pill"><i/> লাইভ ডেটা</span></div>
+  return <section className="premium-module"><div className="premium-section-title"><div><div className="premium-date"><span/> একাডেমি পরিচালনা</div><h2>{active}</h2><p>রেকর্ড যোগ করুন, পরিবর্তন করুন, আর্কাইভ করুন অথবা স্থায়ীভাবে মুছুন।</p></div><span className="live-pill"><i/> লাইভ ডেটা</span></div>
     {error && <div className="premium-alert" role="status">{error}</div>}{message && <div className="advanced-feedback" role="status">{message}</div>}
     <article className="premium-panel manager-panel"><div className="manager-toolbar"><div className="module-summary"><span className="panel-symbol teal"><Icon name={navGroups.flatMap(group => group.items).find(item => item.label === active)?.icon ?? 'grid'} size={18}/></span><div><b>{active} পরিচালনা</b><small>{loading ? 'তথ্য পড়া হচ্ছে…' : `${bnNumber(visibleRows.length)}টি রেকর্ড`}</small></div></div>{config.create !== false && <button className="premium-add manager-add" onClick={() => begin()}><Icon name="plus" size={16}/> নতুন যোগ করুন</button>}</div>
       {formOpen && <form className="manager-form" onSubmit={save}><div className="manager-form-head"><h3>{editing ? 'রেকর্ড পরিবর্তন' : 'নতুন রেকর্ড'}</h3><button type="button" onClick={closeForm}>বন্ধ করুন</button></div><div className="manager-fields">{config.fields.map(field => <label className={`advanced-field ${field.type === 'checkbox' ? 'manager-checkbox' : ''}`} key={field.key}><span>{field.label}</span>{field.type === 'textarea' ? <textarea required={field.required} value={String(form[field.key] ?? '')} onChange={event => setValue(field.key, event.target.value)} rows={3}/> : field.type === 'select' ? <select required={field.required} value={String(form[field.key] ?? '')} onChange={event => setValue(field.key, event.target.value)}><option value="">নির্বাচন করুন</option>{labelFor(field).map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select> : field.type === 'checkbox' ? <input type="checkbox" checked={Boolean(form[field.key])} onChange={event => setValue(field.key, event.target.checked)}/> : <input type={field.type ?? 'text'} required={field.required} min={field.type === 'number' ? 1 : undefined} max={field.key === 'duration_minutes' ? 600 : undefined} value={String(form[field.key] ?? '')} onChange={event => setValue(field.key, event.target.value)} />}{field.hint && <small>{field.hint}</small>}</label>)}</div><div className="manager-form-actions"><button type="button" className="manager-cancel" onClick={closeForm}>বাতিল</button><button className="premium-add" type="submit" disabled={saving}>{saving ? 'সংরক্ষণ হচ্ছে…' : 'সংরক্ষণ করুন'}</button></div></form>}
-      {loading ? <Empty label="তথ্য লোড হচ্ছে…"/> : visibleRows.length ? <div className="manager-list">{visibleRows.map(row => <div className="manager-row" key={row.id}><div><b>{config.titleKeys.map(key => row[key] ? displayValue(key, row[key]) : '').find(Boolean) || row.id}</b><small>{config.detailKeys.map(key => { const value = row[key]; if (value == null || value === '') return null; return `${managerTitles[key] ?? key}: ${key.endsWith('_at') || key === 'lesson_date' ? inputDate(value, key === 'lesson_date') : displayValue(key, value)}` }).filter(Boolean).join(' · ')}</small>{config.table === 'homework_submissions' && <SubmissionDetails row={row} />}</div><div className="manager-row-actions">{config.editable !== false && <button onClick={() => begin(row)}>পরিবর্তন</button>}{config.retireStatus && row.status !== config.retireStatus && !(config.table === 'class_sessions' && row.status === 'completed') && <button className="manager-retire" disabled={saving} onClick={() => void retire(row)}>{config.retireLabel ?? 'আর্কাইভ'}</button>}{config.table === 'homework' && <button className="manager-delete" disabled={saving} onClick={() => void deleteHomework(row)}>মুছুন</button>}{config.table === 'homework_submissions' && <button className="manager-delete" disabled={saving} onClick={() => void deleteSubmission(row)}>জমা মুছুন</button>}</div></div>)}</div> : <Empty label={query ? 'এই অনুসন্ধানে কোনো রেকর্ড নেই।' : `এখনো ${active} রেকর্ড নেই।`} />}</article>
+      {loading ? <Empty label="তথ্য লোড হচ্ছে…"/> : visibleRows.length ? <div className="manager-list">{visibleRows.map(row => <div className="manager-row" key={row.id}><div><b>{config.titleKeys.map(key => row[key] ? displayValue(key, row[key]) : '').find(Boolean) || row.id}</b><small>{config.detailKeys.map(key => { const value = row[key]; if (value == null || value === '') return null; return `${managerTitles[key] ?? key}: ${key.endsWith('_at') || key === 'lesson_date' ? inputDate(value, key === 'lesson_date') : displayValue(key, value)}` }).filter(Boolean).join(' · ')}</small>{config.table === 'homework_submissions' && <SubmissionDetails row={row} />}</div><div className="manager-row-actions">{config.editable !== false && <button onClick={() => begin(row)}>পরিবর্তন</button>}{config.retireStatus && row.status !== config.retireStatus && !(config.table === 'class_sessions' && row.status === 'completed') && <button className="manager-retire" disabled={saving} onClick={() => void retire(row)}>{config.retireLabel ?? 'আর্কাইভ'}</button>}{config.table === 'homework' && <button className="manager-delete" disabled={saving} onClick={() => void deleteHomework(row)}>মুছুন</button>}{config.table === 'homework_submissions' && <button className="manager-delete" disabled={saving} onClick={() => void deleteSubmission(row)}>জমা মুছুন</button>}{!['profiles', 'activity_logs', 'homework', 'homework_submissions'].includes(config.table) && <button className="manager-delete" disabled={saving} onClick={() => void deleteModuleRow(row)}>মুছুন</button>}</div></div>)}</div> : <Empty label={query ? 'এই অনুসন্ধানে কোনো রেকর্ড নেই।' : `এখনো ${active} রেকর্ড নেই।`} />}</article>
   </section>
 }
 
