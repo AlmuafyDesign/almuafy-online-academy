@@ -40,6 +40,8 @@
 .manager-row-actions>button:hover { border-color: #16929b; color: #087983; }
 .manager-row-actions>.manager-retire { border-color: #eadbbd; color: #8c6b29; background: #fffaf0; }
 .manager-row-actions>.manager-retire:hover { border-color: #d4a94e; color: #745315; background: #fff5dc; }
+.manager-row-actions>.manager-delete { border-color: #efcaca; color: #a63f3f; background: #fff5f4; }
+.manager-row-actions>.manager-delete:hover { border-color: #dc9292; color: #8f2929; background: #ffeded; }
 .manager-row-actions>button:disabled { opacity: .55; cursor: wait; }
 
 /* Public academy page: one responsive system for the full bilingual landing page. */
